@@ -1,0 +1,44 @@
+name: Build mod
+on:
+  push:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Locate project
+        id: locate
+        run: |
+          if [ -f build.gradle ]; then
+            echo "dir=." >> "$GITHUB_OUTPUT"
+          else
+            ZIP=$(ls -t ./*.zip 2>/dev/null | head -n1)
+            [ -n "$ZIP" ] || { echo "No project found"; exit 1; }
+            mkdir -p _project
+            unzip -q "$ZIP" -d _project
+            DIR=$(dirname "$(find _project -name build.gradle | head -n1)")
+            echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.1.1
+      - name: Build
+        working-directory: ${{ steps.locate.outputs.dir }}
+        run: gradle build --no-daemon --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ironmanmod-jar
+          path: ${{ steps.locate.outputs.dir }}/build/libs/*.jar
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest-build
+          name: Latest build
+          prerelease: true
+          files: ${{ steps.locate.outputs.dir }}/build/libs/*.jar
